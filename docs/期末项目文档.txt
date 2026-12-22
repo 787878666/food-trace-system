@@ -1,0 +1,663 @@
+================================================================================
+                    食品溯源管理系统 - 期末项目文档
+================================================================================
+
+
+目  录
+------
+1. 项目概述
+2. 开发环境与技术栈
+3. 系统架构
+4. 数据库设计
+5. 功能模块详解
+6. 核心代码说明
+7. 接口文档
+8. 系统测试
+9. 部署与运行
+10. 总结与展望
+
+
+================================================================================
+1. 项目概述
+================================================================================
+
+1.1 项目背景
+
+    近年来，食品安全问题日益受到社会关注。从养殖环节的饲料安全到屠宰、
+    批发、零售各环节的流通信息，消费者难以获取完整的食品来源信息。国家
+    陆续出台了食品安全追溯相关政策，要求建立从农田到餐桌的全程追溯体系。
+
+    本系统旨在构建一个多角色参与的食品溯源管理平台，覆盖食品流通的完整
+    链条（养殖 → 屠宰 → 批发 → 零售），实现信息可追溯、责任可追究。
+
+1.2 系统目标
+
+    - 为每个批次食品生成唯一的溯源码，关联全流程流通记录
+    - 支持企业用户登记流通信息、管理批次和上下游关系
+    - 审核员和管理员对关键操作进行审核审批
+    - 消费者通过溯源码查询完整的食品来源链条
+    - 实现企业营业执照在线管理，确保企业资质可查
+
+1.3 用户角色
+
+    角色          说明                            示例账号
+    ──────────────────────────────────────────────────────────
+    super_auditor  超级管理员：企业管理、终审、系统管理    andy
+    auditor        审核员：初审/复审申请                  bao/guang/tao
+    enterprise     企业用户：登记流通、管理批次            zhang/li/wang/zhao
+    user           消费者：查询溯源信息                   demo_user
+
+1.4 企业类型
+
+    类型          说明
+    ─────────────────────────────────
+    breeding      养殖企业（源头）
+    slaughter     屠宰企业（加工）
+    wholesale     批发企业（流通）
+    retail        零售企业（终端）
+
+
+================================================================================
+2. 开发环境与技术栈
+================================================================================
+
+2.1 开发环境
+
+    - 操作系统：Windows 11
+    - IDE：IntelliJ IDEA + VS Code
+    - JDK：Java 11
+    - 数据库：MySQL 8.0
+    - 构建工具：Maven 3.x
+    - Node.js：18.x
+    - 版本控制：Git
+
+2.2 技术栈
+
+    ┌─────────────────────────────────────────────────────────────┐
+    │ 前端技术                                                    │
+    ├─────────────────────────────────────────────────────────────┤
+    │ Vue 3         前端框架（Composition API + script setup）     │
+    │ Element Plus   UI 组件库                                    │
+    │ Vue Router     前端路由（hash 模式 / history 模式）          │
+    │ Axios          HTTP 请求库                                  │
+    │ ECharts        数据可视化图表                                │
+    │ Vite           构建工具                                      │
+    └─────────────────────────────────────────────────────────────┘
+
+    ┌─────────────────────────────────────────────────────────────┐
+    │ 后端技术                                                    │
+    ├─────────────────────────────────────────────────────────────┤
+    │ Spring Boot 2.x           微服务框架                        │
+    │ MyBatis-Plus              ORM 框架（自动代码生成、分页）     │
+    │ MySQL 8.0                 关系数据库                         │
+    │ Maven                     项目管理（多模块）                  │
+    │ Spring Web MVC            RESTful API                       │
+    │ HikariCP                  数据库连接池                       │
+    └─────────────────────────────────────────────────────────────┘
+
+2.3 项目结构
+
+    mall-hospital/                  # 多模块 Maven 项目
+    ├── pom.xml                    # 父 POM（公共依赖管理）
+    ├── food-trace/                # 核心业务模块
+    │   ├── src/main/java/.../
+    │   │   ├── controller/        # 控制器层
+    │   │   │   ├── NodeEnterpriseController.java
+    │   │   │   ├── TraceRecordController.java
+    │   │   │   ├── TraceCodeController.java
+    │   │   │   ├── ProductBatchController.java
+    │   │   │   ├── SupplyChainController.java
+    │   │   │   ├── SysUserController.java
+    │   │   │   ├── WorkflowController.java
+    │   │   │   └── DashboardController.java
+    │   │   ├── service/           # 业务逻辑层
+    │   │   ├── mapper/            # 数据访问层
+    │   │   ├── domain/entity/     # 实体类
+    │   │   ├── domain/vo/         # 视图对象
+    │   │   ├── domain/dto/        # 数据传输对象
+    │   │   ├── config/            # 配置类
+    │   │   └── common/            # 公共工具
+    │   └── src/main/resources/
+    │       ├── application.yml    # 应用配置
+    │       └── sql/init.sql       # 初始化 SQL
+    ├── food-trace-admin/          # 前端模块
+    │   ├── src/
+    │   │   ├── api/               # API 接口封装
+    │   │   ├── views/             # 页面组件
+    │   │   ├── router/            # 路由配置
+    │   │   └── main.js            # 入口文件
+    │   └── package.json           # 前端依赖
+    ├── workflow-demo/             # 工作流引擎模块
+    ├── boot-demo/                 # 入门示例模块
+    ├── boot-food/                 # 旧版食品模块
+    └── hsp-cms/                   # 内容管理模块
+
+
+================================================================================
+3. 系统架构
+================================================================================
+
+3.1 前后端分离架构
+
+    ┌──────────────┐     HTTP/JSON     ┌──────────────┐     JDBC      ┌───────────┐
+    │  Vue 3 SPA   │ ────────────────→ │ Spring Boot  │ ───────────→ │  MySQL    │
+    │  localhost:  │ ←─────────────── │ localhost:   │ ←─────────── │  food_sys │
+    │  3000        │   Axios / CORS   │ 8088         │              │   8.0     │
+    └──────────────┘                  └──────────────┘              └───────────┘
+
+    前端 Vue 3 通过 Axios 发 HTTP 请求到后端 RESTful API。
+    后端 Spring Boot 接收请求，经过 Controller → Service → Mapper 处理。
+    MyBatis-Plus 自动映射实体类与数据库表，支持 Lambda QueryWrapper。
+
+3.2 后端分层架构
+
+    ┌───────────────────────────────────────────────────┐
+    │  Controller 层                                     │
+    │  接收请求 / 参数校验 / 权限判断 / 返回 R 响应       │
+    ├───────────────────────────────────────────────────┤
+    │  Service 层                                        │
+    │  业务逻辑编排 / 事务管理 / 数据转换                 │
+    ├───────────────────────────────────────────────────┤
+    │  Mapper 层                                         │
+    │  数据库 CRUD / 自定义 SQL / MyBatis-Plus 扩展      │
+    ├───────────────────────────────────────────────────┤
+    │  Entity 层                                         │
+    │  数据表映射实体 / VO 视图对象 / DTO 传输对象        │
+    └───────────────────────────────────────────────────┘
+
+3.3 请求处理流程（以溯源查询为例）
+
+    用户输入溯源码 → 点击查询
+        ↓
+    Axios GET /api/trace/code/query/{code}
+        ↓
+    TraceCodeController.queryByCode()
+        ↓
+    TraceCodeService 查询溯源码主表
+    TraceRecordService.getChainByTraceCode()
+        ↓
+    TraceRecordMapper.selectChainByTraceCode()
+    (LEFT JOIN node_enterprise + product_batch)
+        ↓
+    返回 { traceCode, chain } → 前端时间线渲染
+
+3.4 权限控制
+
+    基于请求头 Authorization 传递 userId：
+    - 前端登录后将用户信息存入 sessionStorage
+    - 请求拦截器设置 Authorization: Bearer {userId}
+    - 后端 UserContext 解析 userId 查询用户角色
+    - 各接口通过 UserContext.isSuperAuditor() / isEnterprise() 校验
+
+3.5 跨域配置
+
+    CORS 全局放行，支持跨域开发调试：
+    ```java
+    @Bean
+    public CorsFilter corsFilter() {
+        CorsConfiguration config = new CorsConfiguration();
+        config.addAllowedOriginPattern("*");
+        config.addAllowedHeader("*");
+        config.addAllowedMethod("*");
+        config.setAllowCredentials(true);
+        return new CorsFilter(source);
+    }
+    ```
+
+
+================================================================================
+4. 数据库设计
+================================================================================
+
+4.1 核心表关系
+
+    sys_user                  —— 系统用户表（含角色、关联企业）
+        │
+        └── enterprise_id ──→ node_enterprise（企业信息表）
+                                   │
+    trace_code                  (溯源码主表)
+        │
+    trace_record                (流通记录表)
+        │                            │
+        ├── enterprise_id ──→ node_enterprise
+        └── batch_id ──────→ product_batch（产品批次表）
+
+    enterprise_supply_chain    —— 上下游关系表
+        ├── upstream_enterprise_id ──→ node_enterprise
+        └── downstream_enterprise_id ──→ node_enterprise
+
+    pro_company_registry       —— 审批记录表
+        └── 关联 bpm 流程表（definition / instance / task）
+
+4.2 核心表结构
+
+    (1) sys_user - 系统用户
+        字段            类型           说明
+        ──────────────────────────────────────────────────
+        id              INT PK AUTO    主键
+        username        VARCHAR(50)    登录名（唯一）
+        password        VARCHAR(100)   密码
+        real_name       VARCHAR(50)    真实姓名
+        role            VARCHAR(20)    角色: super_auditor/auditor/enterprise/user
+        phone           VARCHAR(20)    手机号
+        enterprise_id   INT            关联企业ID
+        status          INT            状态: 1启用 0禁用
+        create_time     DATETIME       创建时间
+
+    (2) node_enterprise - 节点企业
+        字段               类型          说明
+        ──────────────────────────────────────────────────
+        id                 INT PK AUTO   主键
+        enterprise_type    VARCHAR(20)   类型: breeding/slaughter/wholesale/retail
+        name               VARCHAR(100)  企业名称
+        address            VARCHAR(200)  地址
+        license_no         VARCHAR(50)   营业执照号
+        license_img        VARCHAR(100)  营业执照图片文件名
+        legal_person       VARCHAR(50)   法人代表
+        phone              VARCHAR(20)   联系电话
+        status             INT           状态: 1启用 0禁用
+        create_time        DATETIME      创建时间
+
+    (3) trace_code - 溯源标识码
+        字段            类型           说明
+        ──────────────────────────────────────────────────
+        id              INT PK AUTO    主键
+        code            VARCHAR(50)    溯源码（唯一）
+        product_name    VARCHAR(100)   产品名称
+        origin          VARCHAR(200)   产地
+        create_time     DATETIME       创建时间
+
+    (4) trace_record - 流通记录
+        字段            类型           说明
+        ──────────────────────────────────────────────────
+        id              INT PK AUTO    主键
+        trace_code      VARCHAR(50)    溯源码（关联trace_code）
+        enterprise_id   INT            企业ID
+        enterprise_type VARCHAR(20)    企业类型
+        batch_id        INT            关联批次ID
+        product_name    VARCHAR(100)   产品名称
+        product_type    VARCHAR(50)    产品品类
+        quantity        INT            数量
+        source          VARCHAR(200)   来源信息
+        operator        VARCHAR(50)    操作人
+        remark          VARCHAR(500)   备注
+        create_time     DATETIME       创建时间
+
+    (5) product_batch - 产品批次
+        字段             类型          说明
+        ──────────────────────────────────────────────────
+        id               INT PK AUTO   主键
+        batch_no         VARCHAR(50)   批次号
+        trace_record_id  INT           关联流通记录ID
+        trace_code       VARCHAR(50)   溯源码
+        product_name     VARCHAR(100)  产品名称
+        product_type     VARCHAR(50)   产品品类
+        quantity         INT           数量
+        production_date  DATE          生产日期
+        expiry_date      DATE          保质期
+        origin           VARCHAR(200)  产地
+        description      VARCHAR(500)  批次描述
+        quality_report   VARCHAR(200)  质检报告
+        status           INT           状态: 0待审 1已通过 2已驳回
+        create_time      DATETIME      创建时间
+
+    (6) enterprise_supply_chain - 企业上下游关系
+        字段                     类型          说明
+        ──────────────────────────────────────────────────
+        id                       INT PK AUTO   主键
+        upstream_enterprise_id   INT           上游企业ID
+        downstream_enterprise_id INT           下游企业ID
+        batch_id                 INT           关联批次ID
+        contact_person           VARCHAR(50)   联系人
+        phone                    VARCHAR(20)   联系电话
+        address                  VARCHAR(200)  地址
+        status                   INT           1启用 0禁用
+        create_time              DATETIME      创建时间
+
+4.3 ER 关系
+
+    sys_user(1) ────→ node_enterprise(1)      用户关联所属企业
+    trace_code(1) ──→ trace_record(n)         一个溯源码对应多条流通记录
+    trace_record(n) ─→ node_enterprise(1)     每条记录属于一个企业
+    trace_record(n) ─→ product_batch(1)       每条记录可关联一个批次（可选）
+
+
+================================================================================
+5. 功能模块详解
+================================================================================
+
+5.1 用户管理
+
+    功能说明：
+    - 用户登录、注册
+    - 基于 role 字段的权限控制
+    - 管理员可管理所有用户（增删改查、启禁用）
+    - 企业用户自动绑定所属企业
+
+    关键实现：
+    - 登录成功后将用户信息存入 sessionStorage
+    - 请求拦截器自动携带 Authorization: Bearer {userId}
+    - 后端 UserContext 静态类解析当前用户角色
+    - 前端根据 role 显示/隐藏按钮和页面元素
+
+5.2 企业管理
+
+    功能说明：
+    - 企业信息的增删改查，支持分页和按类型筛选
+    - 管理员可新增/编辑/删除企业
+    - 企业用户只能查看自己的企业
+    - 企业详情页展示完整信息
+
+    特殊功能 - 营业执照上传：
+    - 企业用户在我的企业-详情页上传营业执照
+    - 仅支持 .png 格式，后端校验
+    - 文件重命名为 UUID 存入文件系统
+    - 审核员/管理员在详情页直接查看营业执照
+
+5.3 流通记录管理
+
+    功能说明：
+    - 企业用户登记流通信息
+    - 选择产品批次后自动填充产品信息
+    - 自动生成溯源码（根据产品名和产地生成）
+    - 支持编辑和删除（权限控制）
+
+    溯源码生成规则：
+    格式：TRC-{日期}-{序号}
+    示例：TRC-20250101-0001
+
+5.4 溯源查询
+
+    功能说明：
+    - 消费者输入溯源码查询完整流通链条
+    - 按时间线展示各环节信息
+    - 每个环节展示：
+      · 企业信息（名称、类型、地址、电话、法人）
+      · 产品信息（名称、品类、数量、来源）
+      · 批次信息（批次号、生产日期、保质期）
+      · 质检报告（绿色标签高亮显示）
+      · 操作人和备注
+
+    实现特点：
+    - 后端一条 SQL 通过 LEFT JOIN 串联 3 张表
+    - 前端以 el-timeline 组件展示，按企业类型着色
+    - 无 batch_id 的旧记录仍正常显示，批次字段为空
+
+5.5 产品批次管理
+
+    功能说明：
+    - 每个批次关联流通记录和溯源码
+    - 记录生产日期、保质期、质检报告等详细信息
+    - 批次状态：待审批 / 已通过 / 已驳回
+    - 企业用户管理自己的批次
+
+5.6 上下游关系管理
+
+    功能说明：
+    - 建立企业间的上下游供应关系
+    - 上游企业（供应商）→ 下游企业（采购方）
+    - 支持按企业类型分类查看
+    - 上下游关系申请也需要审核
+
+5.7 工作流审批
+
+    功能说明：
+    - 覆盖多种审批场景：企业注册、批次修改、批次新增、上下游申请
+    - 双级审批流程：
+        企业用户提交 → auditor 初审 → super_auditor 终审 → 完成
+    - 审批状态流转：
+        0(初始) → 1(待初审) → 2(待终审) → 3(已通过)
+                                 → 4(已驳回) / 5(已取消)
+    - 审批详情弹窗显示业务数据，解析 ID 为名称
+
+5.8 数据概览仪表盘
+
+    功能说明：
+    - ECharts 图表展示统计数据
+    - 企业类型分布饼图
+    - 流通记录数量趋势
+    - 各角色首页差异化展示
+
+
+================================================================================
+6. 核心代码说明
+================================================================================
+
+6.1 溯源链查询 SQL（TraceRecordMapper.java）
+
+    @Select("SELECT r.*, e.name as enterprise_name, e.address, e.phone, e.legal_person, "
+            + "pb.batch_no, pb.production_date, pb.expiry_date, pb.quality_report "
+            + "FROM trace_record r "
+            + "LEFT JOIN node_enterprise e ON r.enterprise_id = e.id "
+            + "LEFT JOIN product_batch pb ON r.batch_id = pb.id "
+            + "WHERE r.trace_code = #{traceCode} ORDER BY r.create_time ASC")
+    List<Map<String, Object>> selectChainByTraceCode(String traceCode);
+
+    说明：一条 SQL 通过两次 LEFT JOIN 关联企业表和批次表，
+    一次性查出溯源链所需的全部信息，避免 N+1 查询问题。
+
+6.2 文件上传端点（NodeEnterpriseController.java）
+
+    @PostMapping("/upload-license")
+    public R uploadLicense(@RequestParam("file") MultipartFile file) {
+        if (!UserContext.isEnterprise()) return R.error("无权限");
+        String originalName = file.getOriginalFilename();
+        if (originalName == null || !originalName.toLowerCase().endsWith(".png"))
+            return R.error("仅支持PNG格式");
+        String randomName = UUID.randomUUID().toString()
+            .replace("-", "").substring(0, 16) + ".png";
+        file.transferTo(new File(UPLOAD_BASE + randomName));
+        enterpriseService.lambdaUpdate()
+            .eq(NodeEnterprise::getId, enterpriseId)
+            .set(NodeEnterprise::getLicenseImg, randomName)
+            .update();
+        return R.ok().put("imgName", randomName);
+    }
+
+    说明：Spring Boot MultipartFile 接收上传文件，
+    权限校验（仅 enterprise）、格式校验（仅 png）、
+    UUID 重命名防冲突、写入数据库。
+
+6.3 通用响应封装（R.java）
+
+    public class R extends HashMap<String, Object> {
+        public static R ok() {
+            R r = new R();
+            r.put("code", 200);
+            r.put("msg", "success");
+            return r;
+        }
+        public static R error(String msg) { ... }
+        @Override
+        public R put(String key, Object value) {
+            super.put(key, value);
+            return this;
+        }
+    }
+
+    说明：统一响应格式，继承 HashMap 支持链式调用。
+    所有接口统一返回 code + msg + data 格式，前端统一处理。
+
+
+================================================================================
+7. 接口文档
+================================================================================
+
+7.1 企业相关
+
+    GET    /api/enterprise/page             分页查询企业列表
+    GET    /api/enterprise/{id}             根据ID查询企业
+    GET    /api/enterprise/all              查询所有企业
+    GET    /api/enterprise/list             查询企业列表（权限过滤）
+    GET    /api/enterprise/list-by-type     按类型查询企业
+    POST   /api/enterprise/add             新增企业（super_auditor）
+    POST   /api/enterprise/update          更新企业（super_auditor）
+    POST   /api/enterprise/delete          删除企业（super_auditor）
+    POST   /api/enterprise/update-status   更新企业状态
+    POST   /api/enterprise/upload-license  上传营业执照（enterprise）
+    GET    /api/enterprise/get-license-img  获取营业执照图片
+
+7.2 流通记录
+
+    GET    /api/trace/record/page           分页查询流通记录
+    GET    /api/trace/record/{id}           根据ID查询
+    GET    /api/trace/record/chain/{code}   查询溯源链
+    POST   /api/trace/record/create         创建流通记录
+    POST   /api/trace/record/update         更新记录（super_auditor）
+    POST   /api/trace/record/delete         删除记录（super_auditor）
+    POST   /api/trace/record/direct-update  直接修改记录（super_auditor）
+
+7.3 溯源码
+
+    GET    /api/trace/code/page             分页查询溯源码
+    GET    /api/trace/code/query/{code}     查询溯源码及完整链
+    POST   /api/trace/code/generate         生成溯源码
+
+7.4 产品批次
+
+    POST   /api/product-batch/create        创建批次
+    GET    /api/product-batch/page          分页查询批次
+    POST   /api/product-batch/update        更新批次
+    POST   /api/product-batch/delete        删除批次
+    GET    /api/product-batch/list-by-enterprise  按企业查询批次
+
+7.5 审批工作流
+
+    GET    /api/workflow/page               分页查询审批记录
+    POST   /api/workflow/submit             提交审批申请
+    POST   /api/workflow/audit              审核（初审/终审）
+    POST   /api/workflow/cancel             取消申请
+
+
+================================================================================
+8. 系统测试
+================================================================================
+
+8.1 功能测试用例
+
+    模块        测试场景                          预期结果            状态
+    ──────────────────────────────────────────────────────────────────────
+    用户管理    不同角色登录访问对应页面            角色权限正确         通过
+    企业管理    管理员新增/编辑/删除企业            CRUD 正常           通过
+    企业管理    企业用户只能查看自己的企业          数据隔离正常         通过
+    企业管理    企业用户上传营业执照.png            文件保存+DB更新     通过
+    企业管理    上传非.png 文件                    提示"仅支持PNG"     通过
+    企业管理    非企业用户上传                     提示"无权限"        通过
+    流通记录    企业用户登记流通信息                生成溯源码+保存      通过
+    流通记录    选择批次自动填充产品信息            自动填充正常         通过
+    溯源查询    输入已有溯源码查询                  展示完整链条         通过
+    溯源查询    展示批次信息/质检报告                信息完整            通过
+    溯源查询    输入不存在的码                      提示"不存在"        通过
+    批次管理    创建/编辑/删除批次                   CRUD 正常           通过
+    审批流程    提交企业注册申请 → 初审 → 终审       状态流转正确        通过
+    审批流程    驳回申请                            状态=已驳回         通过
+
+8.2 测试账号
+
+    用户名      密码        角色          说明
+    ─────────────────────────────────────────────────
+    andy        123456      super_auditor   超级管理员
+    bao         123456      auditor         审核员
+    zhang       123456      enterprise      阳光养殖场（养殖）
+    li          123456      enterprise      民生屠宰厂（屠宰）
+    wang        123456      enterprise      兴盛批发市场（批发）
+    zhao        123456      enterprise      便民生鲜超市（零售）
+    demo_user   123456      user            消费者
+
+
+================================================================================
+9. 部署与运行
+================================================================================
+
+9.1 前置要求
+
+    - MySQL 8.0 已安装并运行
+    - JDK 11+ 已安装
+    - Node.js 18+ 已安装
+    - Maven 3.x 已安装
+
+9.2 数据库初始化
+
+    mysql -u root -p
+    > CREATE DATABASE food_sys CHARACTER SET utf8mb4;
+    > USE food_sys;
+    > SOURCE [项目路径]/food-trace/src/main/resources/sql/init.sql;
+
+9.3 后端运行
+
+    cd mall-hospital
+    mvn clean compile -pl food-trace -am
+    mvn spring-boot:run -pl food-trace
+    # 后端启动在 http://localhost:8088
+
+9.4 前端运行
+
+    cd food-trace-admin
+    npm install
+    npm run dev
+    # 前端启动在 http://localhost:3000
+
+9.5 访问系统
+
+    打开浏览器访问 http://localhost:3000
+    使用上述测试账号登录
+
+9.6 上传目录配置
+
+    营业执照上传路径：d:\vue-space\upload\traceCode\
+    需确保该目录存在，后端已自动创建。
+
+
+================================================================================
+10. 总结与展望
+================================================================================
+
+10.1 完成的工作
+
+    本系统实现了一个完整的食品溯源管理平台，主要成果包括：
+
+    - 覆盖养殖、屠宰、批发、零售四个环节的流通信息管理
+    - 唯一的溯源码生成机制，支持全链路追溯查询
+    - 多角色权限体系（超级管理员 / 审核员 / 企业 / 消费者）
+    - 双级工作流审批机制（初审 → 终审）
+    - 企业营业执照在线管理（上传、查看）
+    - 产品批次管理与质检报告记录
+    - 上下游企业关系管理
+    - 数据可视化仪表盘
+    - 前后端分离架构，RESTful API 设计
+
+10.2 技术收获
+
+    - 掌握了 Spring Boot + MyBatis-Plus 的企业级开发模式
+    - 理解了前后端分离架构下的开发协作流程
+    - 实践了 RESTful API 设计与统一响应规范
+    - 掌握了 Vue 3 Composition API 组件化开发
+    - 学习了工作流审批引擎的业务抽象方法
+    - 理解了数据库表关系设计与多表联查优化
+
+10.3 不足与改进方向
+
+    - 图片上传格式有限：当前仅支持 .png，可扩展支持 jpg/pdf 等
+    - 未集成二维码：当前手动输入溯源码，可生成二维码扫码查询
+    - 无数据加密：密码明文存储，应使用 BCrypt 加密
+    - 暂无消息通知：审批流程变更可增加邮件/站内信通知
+    - 会话管理简陋：当前基于 userId 传参，可引入 JWT Token
+    - 可对接物联网：从源头采集生产环境数据自动上链
+
+10.4 心得体会
+
+    通过本项目的开发，我对软件工程的全生命周期有了更深入的理解。
+    从需求分析、数据库设计到编码实现、系统测试，每一个环节都
+    至关重要。特别是在前后端分离模式下，接口规范和数据格式的
+    约定直接决定了开发效率。在权限控制和审批工作流的实现中，
+    我深刻体会到抽象设计的重要性——好的抽象可以大幅减少重复代码，
+    提高系统的可维护性和扩展性。
+
+    在团队协作方面，Git 版本控制和模块化分工作业使得多人协作
+    开发更加有序。同时，对 MySQL 多表关联查询的优化也让我收获
+    颇丰，理解了索引设计和 SQL 编写对查询性能的关键影响。
+
+
+================================================================================
+                    文档结束
+================================================================================

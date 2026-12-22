@@ -1,0 +1,159 @@
+﻿===========================================================
+          食品溯源系统 - 数据库配置说明
+                  数据库: food_sys
+===========================================================
+
+一、连接信息
+-------------------------------------------
+  数据库: food_sys
+  字符集: utf8mb4
+
+
+二、表结构总览 (11张表)
+-------------------------------------------
+
+【核心业务表】
+
+1. sys_user - 系统用户
+   id            INT PK AUTO    主键
+   username      VARCHAR(50)    登录名 (UNIQUE)
+   password      VARCHAR(100)   密码
+   real_name     VARCHAR(50)    真实姓名
+   role          VARCHAR(20)    角色: super_auditor/auditor/enterprise/user
+   phone         VARCHAR(20)    手机号
+   enterprise_id INT            关联企业ID
+   status        INT            状态: 1启用 0禁用
+   create_time   DATETIME       创建时间
+
+2. node_enterprise - 节点企业
+   id              INT PK AUTO
+   enterprise_type VARCHAR(20)  类型: breeding/slaughter/wholesale/retail
+   name            VARCHAR(100) 企业名称
+   address         VARCHAR(200) 地址
+   license_no      VARCHAR(50)  营业执照号
+   legal_person    VARCHAR(50)  法人代表
+   phone           VARCHAR(20)  联系电话
+   status          INT          状态: 1启用 0禁用
+   create_time     DATETIME
+
+3. trace_record - 流通记录
+   id              INT PK AUTO
+   trace_code      VARCHAR(50)  溯源码
+   enterprise_id   INT          企业ID
+   enterprise_type VARCHAR(20)  企业类型
+   product_name    VARCHAR(100) 产品名称
+   product_type    VARCHAR(50)  产品品类
+   quantity        INT          数量
+   source          VARCHAR(200) 来源信息
+   operator        VARCHAR(50)  操作人
+   remark          VARCHAR(500) 备注
+   create_time     DATETIME
+   INDEX: idx_trace_code, idx_enterprise_id
+
+4. trace_code - 溯源标识码
+   id           INT PK AUTO
+   code         VARCHAR(50)  溯源码 (UNIQUE)
+   product_name VARCHAR(100) 产品名称
+   origin       VARCHAR(200) 产地
+   create_time  DATETIME
+   INDEX: idx_code
+
+5. product_batch - 产品批次 (新增)
+   id              INT PK AUTO
+   batch_no        VARCHAR(50)  批次号
+   trace_record_id INT          关联流通记录ID
+   trace_code      VARCHAR(50)  溯源码
+   product_name    VARCHAR(100) 产品名称
+   product_type    VARCHAR(50)  产品品类
+   quantity        INT          数量
+   production_date DATE         生产日期
+   expiry_date     DATE         保质期
+   origin          VARCHAR(200) 产地
+   description     TEXT         批次描述
+   quality_report  VARCHAR(500) 质检报告
+   status          INT          状态: 0待审批 1已通过 2已驳回
+   create_time     DATETIME
+   INDEX: idx_trace_record, idx_batch_no
+
+
+【工作流审批表】
+
+6. pro_company_registry - 审批记录
+   id            INT PK AUTO
+   assignee_id   INT           审批人ID
+   company_name  VARCHAR(100)  公司名称/产品名称
+   initiator     INT           申请人ID
+   task_id       INT           任务ID
+   instance_id   INT           实例ID
+   state         INT           状态: 1待初审 2待终审 3已通过 4已驳回 5已取消
+   json_data     TEXT          业务数据JSON
+   business_type VARCHAR(50)   业务类型: company_registry/batch_modify
+   business_id   INT           关联业务ID
+   create_time   DATETIME
+   end_time      DATETIME
+
+7. bpm_process_definition - 流程定义
+8. bpm_process_instance - 流程实例
+9. bpm_process_task - 流程任务
+
+
+【workflow-demo 旧表】
+
+10. tbl_breeding_company - 养殖企业
+11. tbl_role - 角色
+12. tbl_user - 用户 (workflow-demo)
+
+
+三、用户角色一览
+-------------------------------------------
+  用户名     密码     真实姓名     角色              说明
+  andy       123456   安迪         super_auditor    高级管理员
+  bao        123456   鲍审批       auditor          审核员
+  guang      123456   广审批       auditor          审核员
+  tao        123456   陶审批       auditor          审核员
+  admin      123456   系统管理员   auditor          系统管理员
+  zhang      123456   张经理       enterprise       企业用户(阳光养殖场)
+  li         123456   李厂长       enterprise       企业用户(民生屠宰厂)
+  wang       123456   王批发       enterprise       企业用户(兴盛批发市场)
+  zhao       123456   赵零售       enterprise       企业用户(便民生鲜超市)
+  consumer（已弃用）   123456   消费者甲     consumer         消费者（已合并到user）
+
+
+四、企业数据
+-------------------------------------------
+  ID  名称          类型       关联企业用户
+  1   阳光养殖场     养殖       zhang
+  2   民生屠宰厂     屠宰       li
+  3   兴盛批发市场   批发       wang
+  4   便民生鲜超市   零售       zhao
+
+
+五、审批流程 (state 状态流转)
+-------------------------------------------
+  企业注册:
+    企业用户提交申请 → state=1 → 审核员初审通过 → state=2 → 管理员终审通过 → state=3 → 自动创建企业
+    驳回 → state=4 / 取消 → state=5
+
+  批次修改:
+    企业用户提交修改 → state=1 → 审核员初审通过 → state=2 → 管理员终审通过 → state=3 → 更新流通记录
+    驳回 → state=4
+
+
+六、前端路由一览
+-------------------------------------------
+  /dashboard              数据概览
+  /enterprise             企业管理
+  /enterprise/add         新增企业
+  /enterprise/edit/:id    编辑企业
+  /trace/record           流通记录
+  /trace/create           登记流通信息
+  /trace/edit/:id         编辑流通信息
+  /trace/batch-edit/:id   申请修改批次 (新增)
+  /trace/chain            溯源查询
+  /trace/code             溯源码管理
+  /user                   用户管理
+  /workflow/apply         公司申请
+  /workflow/my-applications  我的申请
+  /workflow/pending-audit    待审批
+  /workflow/pending-super-audit  待终审
+  /workflow/progress      申请进度
